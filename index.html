@@ -828,6 +828,21 @@ body{
 .ttt-room-column .friend-actions{width:100%;margin-left:0}
 .ttt-room-column .friend-actions button{width:100%;padding:8px 6px;font-size:12px}
 .ttt-room-column p{font-size:12px;line-height:1.4;margin:8px 0 0}
+/* Independent, touch-friendly scrolling for the two Tic-Tac-Toe room lists */
+#tttWaitingList,#tttFinishedList{
+  max-height:min(42vh,360px);
+  overflow-x:hidden;
+  overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior-y:contain;
+  touch-action:pan-y;
+  scrollbar-width:thin;
+  padding:1px 3px 4px 1px;
+  min-height:0;
+}
+#tttWaitingList>.friend-row,#tttFinishedList>.friend-row{margin-bottom:8px;}
+#tttWaitingList>.friend-row:last-child,#tttFinishedList>.friend-row:last-child{margin-bottom:0;}
+#tttWaitingList p,#tttFinishedList p{overflow-wrap:anywhere;}
 @media(max-width:420px){.ttt-room-columns{gap:8px}.ttt-room-column{padding:8px}.ttt-room-column .friend-row{padding:8px 6px}}
 
 
