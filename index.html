@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="description" content="SkillRush — мини-игры, ежедневные задания и награды Хрумсы в Telegram.">
 <title>SkillRush</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -829,6 +829,86 @@ body{
 .ttt-room-column .friend-actions button{width:100%;padding:8px 6px;font-size:12px}
 .ttt-room-column p{font-size:12px;line-height:1.4;margin:8px 0 0}
 @media(max-width:420px){.ttt-room-columns{gap:8px}.ttt-room-column{padding:8px}.ttt-room-column .friend-row{padding:8px 6px}}
+
+
+/* ===== Responsive phone layout: prevent clipped content ===== */
+html,body{width:100%;max-width:100%;}
+body{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right));}
+main,header,.quest-screen-inner{width:100%;max-width:var(--container);min-width:0;}
+main *,header *, .quest-screen *{min-width:0;}
+img,svg,canvas,video{max-width:100%;}
+button,input,select,textarea{max-width:100%;}
+button{overflow-wrap:anywhere;}
+.friend-row,.lb-row,.quest-top,.quest-bottom,.case-head,.lb-toolbar{min-width:0;}
+.friend-meta,.lb-meta,.case-entry-copy,.feature-copy{overflow-wrap:anywhere;}
+.friend-actions{min-width:0;max-width:100%;}
+.modal{padding-top:calc(10px + env(safe-area-inset-top));padding-bottom:calc(10px + env(safe-area-inset-bottom));}
+.modal-box{min-width:0;max-width:min(440px,100%);}
+.quest-screen{padding-top:calc(16px + env(safe-area-inset-top));padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right));}
+.tabs{padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right));}
+.tabs button{white-space:normal;overflow-wrap:anywhere;line-height:1.15;}
+.ttt-room-column,.ttt-room-column *{min-width:0;}
+.ttt-room-column h4{overflow-wrap:anywhere;}
+.ttt-board{width:min(100%,330px);}
+@media(max-width:600px){
+  :root{--space-4:14px;--space-5:18px;--space-6:20px;--text-2xl:clamp(23px,6vw,28px);}
+  body{font-size:15px;padding-top:10px;padding-bottom:calc(104px + env(safe-area-inset-bottom));}
+  header{gap:8px;margin-bottom:12px;padding:8px 0;}
+  .logo{font-size:clamp(17px,5vw,22px);}
+  .balance{gap:6px;padding:7px 9px;font-size:13px;}
+  .balance-label{font-size:11px;}
+  .hero{padding:16px;min-height:0;gap:10px;}
+  .hero h1{font-size:clamp(19px,5.5vw,24px);}
+  .hero::after{font-size:clamp(64px,18vw,96px);right:0;bottom:-24px;}
+  .feature-banner{min-height:104px;padding:14px;gap:12px;}
+  .feature-icon{width:56px;height:56px;flex-basis:56px;font-size:32px;}
+  .feature-copy strong{font-size:clamp(16px,4.6vw,21px);}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;}
+  .game{min-height:145px;padding:11px;}
+  .emoji{font-size:30px;}
+  .tabs{grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;padding-top:7px;padding-bottom:calc(7px + env(safe-area-inset-bottom));}
+  .tabs button{min-height:48px;padding:6px 2px;font-size:clamp(9px,2.7vw,11px);border-radius:9px;}
+  .lb-row{grid-template-columns:28px 36px minmax(0,1fr) auto;gap:7px;padding:8px;}
+  .lb-rank{width:28px;height:28px;font-size:11px;}
+  .lb-avatar{width:36px;height:36px;font-size:15px;}
+  .lb-stats{font-size:10px;max-width:76px;overflow-wrap:anywhere;}
+  .lb-meta strong{font-size:12px;}
+  .lb-meta small{font-size:10px;overflow-wrap:anywhere;}
+  .lb-toolbar{align-items:flex-start;flex-wrap:wrap;}
+  .lb-updated{overflow-wrap:anywhere;}
+  .ttt-room-columns{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .ttt-room-column{padding:8px;}
+  .ttt-room-column h4{font-size:12px;}
+  .ttt-board{gap:7px;margin:14px auto;}
+  .ttt-cell{border-radius:12px;font-size:clamp(28px,11vw,44px);}
+  .modal{padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right));}
+  .modal-box{padding:14px;border-radius:15px;}
+}
+@media(max-width:380px){
+  body{padding-left:10px;padding-right:10px;}
+  .ttt-room-columns{grid-template-columns:1fr;}
+  .ttt-room-column .friend-row{flex-wrap:wrap;}
+  .ttt-room-column .friend-actions{display:grid;grid-template-columns:1fr;}
+  .lb-periods{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .tabs{gap:3px;padding-left:5px;padding-right:5px;}
+  .tabs button{font-size:9px;padding-left:1px;padding-right:1px;}
+  .grid{gap:7px;}
+  .game{padding:9px;}
+}
+@media(max-width:340px){
+  .grid{grid-template-columns:1fr;}
+  .ttt-room-columns{grid-template-columns:1fr;}
+  .logo{font-size:16px;}
+  .balance{padding:6px 7px;}
+  .tabs button{font-size:8px;}
+}
+@media(orientation:landscape) and (max-height:500px){
+  body{padding-bottom:calc(78px + env(safe-area-inset-bottom));}
+  .tabs button{min-height:42px;}
+  .modal{align-items:flex-start;}
+  .modal-box{max-height:calc(100dvh - 20px - env(safe-area-inset-top) - env(safe-area-inset-bottom));}
+}
+
 </style>
 </head>
 <body>
