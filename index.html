@@ -902,7 +902,6 @@ body{
   </div>
   <div class="lb-toolbar">
     <button type="button" class="secondary lb-refresh" id="lbRefreshBtn" onclick="loadLeaderboard(true)">Обновить</button>
-    <span class="lb-updated" id="lbUpdated">Автообновление каждые 30 сек</span>
   </div>
   <div class="lb-status" id="lbStatus" role="status"></div>
   <div class="lb-list" id="lbList"><div class="lb-loading">Загрузка рейтинга…</div></div>
@@ -2051,7 +2050,7 @@ function drawRecordResultOnce(room,won){
 
 /* ===== Leaderboard auto-refresh ===== */
 let lbPeriod='day',lbLoading=false,lbLastData=null,lbAutoTimer=null,lbLastFetchAt=0;
-const LB_AUTO_MS=30000,LB_MIN_GAP_MS=4000;
+const LB_AUTO_MS=10000,LB_MIN_GAP_MS=4000;
 function setLeaderboardPeriod(period,btn){
   if(!['day','week','month','all'].includes(period))return;
   lbPeriod=period;
@@ -2082,7 +2081,7 @@ function startLeaderboardAutoRefresh(){stopLeaderboardAutoRefresh();lbAutoTimer=
 function stopLeaderboardAutoRefresh(){if(lbAutoTimer){clearInterval(lbAutoTimer);lbAutoTimer=null;}}
 async function loadLeaderboard(force=false){
   const list=document.getElementById('lbList'),status=document.getElementById('lbStatus'),meBox=document.getElementById('lbMe');
-  const updated=document.getElementById('lbUpdated'),refreshBtn=document.getElementById('lbRefreshBtn');
+  const refreshBtn=document.getElementById('lbRefreshBtn');
   if(!list)return;
   const now=Date.now();
   if(!force&&lbLoading)return;
@@ -2103,7 +2102,6 @@ async function loadLeaderboard(force=false){
       if(me&&myId&&!rows.some(r=>Number(r.telegram_id)===myId)){meBox.hidden=false;meBox.innerHTML=`<div class="lb-me-label">Твоё место</div>${lbRowHtml(me,true)}`;}
       else{meBox.hidden=true;meBox.innerHTML='';}
     }
-    if(updated)updated.textContent='Обновлено: '+formatLbTime(data.updated_at||new Date().toISOString())+' · авто 30с';
     if(status){const label=lbPeriod==='day'?'сегодня':lbPeriod==='week'?'эта неделя':lbPeriod==='month'?'этот месяц':'всё время';status.textContent=rows.length?`Топ-${rows.length} · ${label}`:'';}
   }catch(e){
     if(force||!lbLastData)list.innerHTML='<div class="lb-empty">Не удалось загрузить рейтинг</div>';
