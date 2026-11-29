@@ -1125,7 +1125,7 @@ const weeklyTasks=[{id:'w-plays',name:'Сыграть 15 игр',key:'plays',goa
 function addReward(amount,win=false){const reward=Math.max(0,Math.floor(Number(amount)||0));state.coins+=reward;state.earned+=reward;state.xp+=reward;state.daily.earn+=reward;state.weekly.earn+=reward;if(win){state.wins++;state.daily.wins++;state.weekly.wins++}render()}
 function finishGame(amount,win,message){state.plays++;state.daily.plays++;state.weekly.plays++;addReward(amount,win);queueGameProgress(amount,win);document.getElementById('gameContent').innerHTML=`<div class="big" aria-hidden="true">${win?'🏆':'🎮'}</div><h3>${message}</h3><div class="result">+${amount} Хрумсов</div><p>${win?'Отличный результат!':'Попробуй ещё раз!'}</p>`}
 function openGame(id){const g=games.find(x=>x.id===id);if(!g){console.warn('SkillRush: неизвестная игра',id);return;}const modal=document.getElementById('modal'),title=document.getElementById('gameTitle'),c=document.getElementById('gameContent'),drawClose=document.getElementById('drawCloseTop');if(!modal||!title||!c)return;rememberOverlayFocus();document.body.style.overflow='hidden';modal.classList.toggle('draw-modal',id==='draw');modal.style.display='flex';modal.style.zIndex='40';if(drawClose)drawClose.classList.toggle('visible',id==='draw'||id==='ttt');const bottomClose=document.getElementById('modalBottomClose');if(bottomClose)bottomClose.style.display=(id==='draw'||id==='ttt')?'none':'';title.textContent=g.name;c.innerHTML='';((id==='draw'||id==='ttt')?drawClose:bottomClose)?.focus();
-if(id==='draw'){openDrawLobby();return;}
+if(id==='draw'){if(!drawOpeningFromLink)openDrawLobby();return;}
 if(id==='reaction'){c.innerHTML='<p>Нажми «Старт» и жди зелёный сигнал. Затем нажми как можно быстрее!</p><button id="start">Старт</button><div id="signal" class="big" role="img" aria-label="Готов?">⏳</div>';document.getElementById('start').onclick=()=>{c.innerHTML='<p>Жди сигнал...</p><div class="big signal-wait" id="signal" role="img" aria-label="Жди зелёный сигнал">🔴</div>';const delay=1500+Math.random()*3500;let active=false,started=0,done=false;const timer=setTimeout(()=>{active=true;started=performance.now();document.getElementById('signal').textContent='🟢';document.getElementById('signal').setAttribute('aria-label','Жми!');document.getElementById('signal').classList.add('signal-go');document.getElementById('signal').onclick=()=>{if(!active||done)return;done=true;const ms=Math.round(performance.now()-started);finishGame(ms<350?30:ms<550?20:10,ms<550,`Твоя реакция: ${ms} мс`)}},delay);c.onclick=e=>{if(e.target.id==='signal'&&!active&&!done){clearTimeout(timer);done=true;finishGame(0,false,'Слишком рано! Попробуй ещё раз.')}}}}
 if(id==='ttt'){if(!tttRoomId)openTttLobby();return;}
 if(id==='guess'){const target=1+Math.floor(Math.random()*10);let attempts=0;c.innerHTML='<p>Угадай число от 1 до 10. У тебя 3 попытки.</p><input id="guess" type="number" min="1" max="10" placeholder="Введи число"><button id="try">Проверить</button><div id="hint"></div>';document.getElementById('try').onclick=()=>{const n=Number(document.getElementById('guess').value);if(!Number.isInteger(n)||n<1||n>10)return;attempts++;if(n===target)finishGame(25,true,'Ты угадал число!');else if(attempts>=3)finishGame(0,false,`Не угадал! Это было число ${target}`);else{document.getElementById('hint').textContent=n<target?'Загаданное число больше ↑':'Загаданное число меньше ↓';document.getElementById('guess').value=''}}}}
@@ -1724,6 +1724,33 @@ async function tttHandleStartParam(){
   return tttStartParamPromise;
 }
 
+let drawStartParamPromise=null;
+async function drawHandleStartParam(){
+  const start=String(tg?.initDataUnsafe?.start_param||'');
+  const match=/^draw_([0-9a-f-]{36})$/i.exec(start);
+  if(!match)return;
+  const roomId=match[1];
+  if(drawStartParamPromise)return drawStartParamPromise;
+  if(drawCurrentRoomId===roomId&&document.getElementById('modal')?.style.display==='flex')return;
+  drawStartParamPromise=(async()=>{
+    stopDrawTimers();drawCurrentRoomId=roomId;
+    drawOpeningFromLink=true;openGame('draw');drawOpeningFromLink=false;
+    const content=document.getElementById('gameContent');
+    if(content)content.innerHTML='<div class="draw-result"><div class="big">🎨</div><h3>Подключаем к игре…</h3><p>Проверяем приглашение и присоединяемся к раунду.</p></div>';
+    try{
+      const me=await friendsApi('me');friendsMe=me.player;
+      await friendsApi('draw_join',{roomId});
+      await openDrawRoom(roomId);
+    }catch(e){
+      drawCurrentRoomId=null;
+      const c=document.getElementById('gameContent');
+      if(c)c.innerHTML=`<div class="draw-result"><div class="big">⚠️</div><h3>Не удалось открыть приглашение</h3><p>${drawEscape(e?.message||'Ссылка недействительна или игру уже присоединил другой игрок.')}</p><button class="secondary" onclick="openDrawLobby()">К игре «Угадай рисунок»</button></div>`;
+      console.warn('Draw invite:',e?.message||e);
+    }finally{drawStartParamPromise=null;}
+  })();
+  return drawStartParamPromise;
+}
+
 function friendsConfigured(){return FRIENDS_CONFIG.SUPABASE_URL.startsWith('https://')&&!FRIENDS_CONFIG.SUPABASE_URL.includes('ВСТАВЬТЕ')&&FRIENDS_CONFIG.SUPABASE_ANON_KEY.length>20&&!FRIENDS_CONFIG.SUPABASE_ANON_KEY.includes('ВСТАВЬТЕ')}
 async function friendsApi(action,extra={}){
   if(!friendsConfigured())throw new Error('Нужно указать URL и anon public key проекта Supabase в FRIENDS_CONFIG в index.html.');
@@ -1789,6 +1816,7 @@ async function saveFriendNickname(){const nickname=document.getElementById('myNi
 
 // ===== SkillRush: multiplayer "Угадай рисунок" =====
 // Initiator is the artist and chooses the secret word; the invited friend guesses.
+let drawOpeningFromLink = false;
 let drawLobbyTimer = null;
 let drawRoomTimer = null;
 let drawClockTimer = null;
@@ -1846,14 +1874,19 @@ async function openDrawLobby(){
   stopDrawTimers();drawCurrentRoomId=null;drawCurrentRole=null;drawCurrentState=null;
   const c=document.getElementById('gameContent');
   c.innerHTML=`
-    <p class="draw-intro">Позови друга на раунд. После принятия вызова тебе выпадут 3 случайных слова на выбор. Нарисуй одно из них, а друг попробует угадать за 60 секунд.</p>
+    <p class="draw-intro">Создай раунд и отправь приглашение в любой Telegram-чат. Друг откроет ссылку и автоматически присоединится к игре. После подключения ты выберешь слово и нарисуешь его за 60 секунд.</p>
     <div class="draw-panel">
-      <h3>Создать вызов</h3>
+      <h3>Новая игра по ссылке</h3>
+      <button class="ttt-create-share-btn" id="drawCreateOpenButton" onclick="drawCreateOpenGame()">＋ Создать игру и поделиться ссылкой</button>
+      <p class="ttt-create-share-hint">Telegram откроет выбор чата. Ссылку можно отправить в личный чат, группу или переслать дальше.</p>
+      <div class="draw-status" id="drawStatus">Другу не обязательно быть у тебя в списке друзей.</div>
+    </div>
+    <div class="draw-panel">
+      <h3>Или пригласить друга напрямую</h3>
       <label for="drawFriendSelect">Кого пригласить угадывать?</label>
       <select class="draw-field" id="drawFriendSelect"><option value="">Загрузка друзей…</option></select>
-      <p class="draw-word-hint">Слово появится только после того, как друг примет вызов. Ты получишь 3 случайных варианта.</p>
-      <button class="draw-action" id="drawCreateButton" onclick="sendDrawChallenge()">Отправить вызов</button>
-      <div class="draw-status" id="drawStatus">После старта раунда выберешь одно из трёх слов.</div>
+      <p class="draw-word-hint">Друг получит вызов в SkillRush и сможет принять его в приложении.</p>
+      <button class="draw-action" id="drawCreateButton" onclick="sendDrawChallenge()">Отправить вызов другу</button>
     </div>
     <div class="draw-panel"><h3>Входящие вызовы</h3><div id="drawIncoming"><p>Загрузка…</p></div></div>
     <div class="draw-panel"><h3>Отправленные вызовы</h3><div id="drawOutgoing"><p>Загрузка…</p></div></div>
@@ -1904,6 +1937,35 @@ async function refreshDrawLobby(){
   }catch(e){drawStatus(e.message||'Не удалось загрузить вызовы.',true);}
   finally{drawLobbyBusy=false;}
 }
+function drawShareUrl(roomId){
+  const bot=String(FRIENDS_CONFIG.BOT_USERNAME||'').replace(/^@/,'').trim();
+  if(!bot||bot.includes('ВСТАВЬТЕ'))throw new Error('Укажи username бота в FRIENDS_CONFIG, чтобы создать ссылку.');
+  return `https://t.me/${encodeURIComponent(bot)}?startapp=draw_${encodeURIComponent(roomId)}`;
+}
+async function drawShare(roomId){
+  try{
+    const url=drawShareUrl(roomId),text='Сыграем в «Угадай рисунок» в SkillRush?';
+    if(tg?.openTelegramLink)tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`);
+    else if(navigator.share)await navigator.share({title:'Угадай рисунок — SkillRush',text,url});
+    else{await navigator.clipboard.writeText(url);alert('Ссылка скопирована!');}
+  }catch(e){
+    if(e?.message&&String(e.message).includes('username')){drawStatus(e.message,true);return;}
+    try{const url=drawShareUrl(roomId);await navigator.clipboard.writeText(url);alert('Ссылка скопирована!');}
+    catch(_){drawStatus(e?.message||'Не удалось поделиться ссылкой.',true);}
+  }
+}
+async function drawCreateOpenGame(){
+  const button=document.getElementById('drawCreateOpenButton');
+  if(button)button.disabled=true;
+  try{
+    if(!friendsMe){const me=await friendsApi('me');friendsMe=me.player;}
+    const result=await friendsApi('draw_create_open');
+    await openDrawRoom(result.room.id);
+    await drawShare(result.room.id);
+  }catch(e){drawStatus(e?.message||'Не удалось создать игру.',true);}
+  finally{if(button&&button.isConnected)button.disabled=false;}
+}
+
 async function sendDrawChallenge(){
   const select=document.getElementById('drawFriendSelect');
   const button=document.getElementById('drawCreateButton');
@@ -1938,7 +2000,8 @@ async function openDrawRoom(roomId){
     const data=await friendsApi('draw_state',{roomId});
     drawCurrentState=data.room;
     if(data.room.status==='pending'){
-      document.getElementById('gameContent').innerHTML='<div class="draw-result"><div class="big" aria-hidden="true">⏳</div><h3>Ждём второго игрока</h3><p>После принятия вызова появится выбор из трёх случайных слов.</p><button onclick="openDrawLobby()">Назад к вызовам</button></div>';
+      const isArtist=Number(data.room.artist_id)===Number(friendsMe?.telegram_id||tg?.initDataUnsafe?.user?.id||0);
+      document.getElementById('gameContent').innerHTML=`<div class="draw-result"><div class="big" aria-hidden="true">⏳</div><h3>Ждём второго игрока</h3><p>${isArtist?'Отправь приглашение в чат. Когда друг откроет ссылку, раунд начнётся автоматически.':'Ожидаем подключения второго игрока.'}</p>${isArtist?`<button class="draw-action" onclick="drawShare('${roomId}')">Поделиться ссылкой ещё раз</button>`:''}<button class="secondary" onclick="openDrawLobby()">Назад к вызовам</button></div>`;
       drawRoomTimer=setInterval(pollDrawRoom,1600);return;
     }
     renderDrawRoom(data);
@@ -2301,6 +2364,7 @@ window.addEventListener('focus',()=>{if(isLeaderboardOpen())loadLeaderboard(fals
 
 render();
 if(String(tg?.initDataUnsafe?.start_param||'').startsWith('ttt_')){tttHandleStartParam();}
+if(String(tg?.initDataUnsafe?.start_param||'').startsWith('draw_')){drawHandleStartParam();}
 // One administrator launch log per Mini App load; logging errors never block startup.
 if(tg?.initData){friendsApi('app_open').catch(()=>{});}
 initializeDailyRewardsCloud().then(()=>{
