@@ -1547,7 +1547,28 @@ function tttStopPoll(){if(tttPollTimer){clearInterval(tttPollTimer);tttPollTimer
 function tttShareUrl(roomId){const bot=FRIENDS_CONFIG.BOT_USERNAME.replace(/^@/,'').trim();return `https://t.me/${encodeURIComponent(bot)}?startapp=ttt_${encodeURIComponent(roomId)}`;}
 async function tttShare(roomId){const url=tttShareUrl(roomId),text='Сыграем в крестики-нолики в SkillRush?';try{if(tg?.openTelegramLink)tg.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`);else if(navigator.share)await navigator.share({title:'Крестики-нолики SkillRush',text,url});else{await navigator.clipboard.writeText(url);alert('Ссылка скопирована!');}}catch(e){try{await navigator.clipboard.writeText(url);alert('Ссылка скопирована!');}catch(_){alert(url)}}}
 function tttStatus(text,error=false){const el=document.getElementById('tttStatus');if(el){el.textContent=text;el.style.color=error?'#ff8b9b':'';}}
-async function openTttLobby(){tttStopPoll();tttRoomId=null;const c=document.getElementById('gameContent');c.innerHTML='<p>Загружаем друзей и приглашения…</p><div id="tttStatus" class="friend-status"></div><div id="tttFriends"></div><div id="tttRooms"></div>';try{const [f,r]=await Promise.all([friendsApi('friends'),friendsApi('ttt_list')]);const friends=f.friends||[];document.getElementById('tttFriends').innerHTML='<h3>Пригласить друга</h3>'+(friends.length?friends.map(p=>`<div class="friend-row"><div class="friend-avatar">${avatarMarkup(p.avatar,'small')}</div><div class="friend-meta"><strong>${friendEsc(p.nickname)}</strong></div><div class="friend-actions"><button onclick="tttCreate(${Number(p.telegram_id)})">Вызвать</button></div></div>`).join(''):'<p>Сначала добавь друзей в разделе «Друзья» или создай игру по ссылке.');document.getElementById('tttRooms').innerHTML='<h3>Игры и приглашения</h3><div id="tttRoomList"></div>';tttRenderRooms(r.rooms||[]);}catch(e){tttStatus(e.message,true)} }
+async function openTttLobby(){
+  tttStopPoll();tttRoomId=null;
+  const c=document.getElementById('gameContent');
+  if(!c){console.warn('SkillRush TTT: gameContent не найден');return;}
+  c.innerHTML='<p>Загружаем друзей и приглашения…</p><div id="tttStatus" class="friend-status"></div><div id="tttFriends"></div><div id="tttRooms"></div>';
+  const lobbyToken=String(Date.now())+Math.random();
+  c.dataset.tttLobbyToken=lobbyToken;
+  try{
+    const [f,r]=await Promise.all([friendsApi('friends'),friendsApi('ttt_list')]);
+    // Пока загружались данные, окно могло закрыться или содержимое игры могло смениться.
+    if(!c.isConnected||document.getElementById('gameContent')!==c||c.dataset.tttLobbyToken!==lobbyToken)return;
+    const friendsEl=c.querySelector('#tttFriends');
+    const roomsEl=c.querySelector('#tttRooms');
+    if(!friendsEl||!roomsEl)return;
+    const friends=f.friends||[];
+    friendsEl.innerHTML='<h3>Пригласить друга</h3>'+(friends.length?friends.map(p=>`<div class="friend-row"><div class="friend-avatar">${avatarMarkup(p.avatar,'small')}</div><div class="friend-meta"><strong>${friendEsc(p.nickname)}</strong></div><div class="friend-actions"><button onclick="tttCreate(${Number(p.telegram_id)})">Вызвать</button></div></div>`).join(''):'<p>Сначала добавь друзей в разделе «Друзья» или создай игру по ссылке.</p>');
+    roomsEl.innerHTML='<h3>Игры и приглашения</h3><div id="tttRoomList"></div>';
+    tttRenderRooms(r.rooms||[]);
+  }catch(e){
+    if(c.isConnected&&document.getElementById('gameContent')===c&&c.dataset.tttLobbyToken===lobbyToken)tttStatus(e.message||'Не удалось загрузить список игр.',true);
+  }
+}
 function tttRenderRooms(rooms){const el=document.getElementById('tttRoomList');if(!el)return;el.innerHTML=rooms.length?rooms.map(r=>`<div class="friend-row"><div class="friend-meta"><strong>${r.status==='pending'?'Ожидает второго игрока':r.status==='active'?'Партия идёт':r.status==='draw'?'Ничья':'Партия завершена'}</strong><small>${friendEsc(r.opponent?.nickname||'Соперник по ссылке')} · ${r.my_mark||''}</small></div><div class="friend-actions">${r.status==='pending'&&r.player_x!==Number(friendsMe?.telegram_id)?`<button onclick="tttJoin('${r.id}')">Принять</button>`:`<button onclick="tttOpen('${r.id}')">Открыть</button>`}</div></div>`).join(''):'<p>Пока нет активных игр.</p>';}
 async function tttCreate(targetId=null){try{const data=await friendsApi('ttt_create',{targetId});tttRoomId=data.room.id;tttRenderBoard(data.room);if(!targetId)await tttShare(data.room.id);tttStartPoll();}catch(e){tttStatus(e.message,true)}}
 async function tttJoin(roomId){try{const data=await friendsApi('ttt_join',{roomId});tttRoomId=roomId;tttRenderBoard(data.room);tttStartPoll();}catch(e){tttStatus(e.message,true)}}
@@ -1555,7 +1576,7 @@ async function tttOpen(roomId){try{const data=await friendsApi('ttt_state',{room
 function tttRenderBoard(room){const c=document.getElementById('gameContent');if(!c)return;const board=Array.isArray(room.board)?room.board:Array(9).fill('');const me=Number(friendsMe?.telegram_id),mark=Number(room.player_x)===me?'X':'O';const ended=['x_won','o_won','draw'].includes(room.status);let message=room.status==='pending'?'Ждём второго игрока. Поделись ссылкой, чтобы пригласить его.':room.status==='draw'?'Ничья!':ended?(room.winner_id===me?'Ты победил!':'Партия завершена.'):(Number(room.current_turn)===me?'Твой ход':'Ход соперника');c.innerHTML=`<div class="ttt-head"><p>${message}</p><small>Ты играешь за ${mark==='X'?'❎ X':'⭕ O'}</small></div><div class="ttt-board">${board.map((v,i)=>`<button class="ttt-cell" ${v||ended||room.status!=='active'||Number(room.current_turn)!==me?'disabled':''} onclick="tttMove(${i})">${v==='X'?'❎':v==='O'?'⭕':''}</button>`).join('')}</div><div id="tttStatus" class="friend-status"></div><button class="secondary" onclick="tttShare('${room.id}')">Поделиться ссылкой</button><button class="secondary" onclick="tttLobbyBack()">К списку игр</button>`;}
 async function tttMove(index){if(tttBusy||!tttRoomId)return;tttBusy=true;try{const data=await friendsApi('ttt_move',{roomId:tttRoomId,index});tttRenderBoard(data.room);}catch(e){tttStatus(e.message,true)}finally{tttBusy=false}}
 function tttStartPoll(){tttStopPoll();tttPollTimer=setInterval(async()=>{if(!tttRoomId||document.getElementById('modal')?.style.display!=='flex')return;try{const d=await friendsApi('ttt_state',{roomId:tttRoomId});tttRenderBoard(d.room)}catch(e){tttStatus(e.message,true)}},2500)}
-function tttLobbyBack(){tttStopPoll();openTttLobby()}
+function tttLobbyBack(){tttStopPoll();tttRoomId=null;openTttLobby()}
 async function tttHandleStartParam(){const start=String(tg?.initDataUnsafe?.start_param||'');const m=/^ttt_([0-9a-f-]{36})$/i.exec(start);if(!m||sessionStorage.getItem('sr_ttt_start_'+m[1]))return;sessionStorage.setItem('sr_ttt_start_'+m[1],'1');try{const d=await friendsApi('ttt_join',{roomId:m[1]});tttRoomId=m[1];openGame('ttt');tttRenderBoard(d.room);tttStartPoll()}catch(e){console.warn('TTT invite:',e.message)}}
 
 function friendsConfigured(){return FRIENDS_CONFIG.SUPABASE_URL.startsWith('https://')&&!FRIENDS_CONFIG.SUPABASE_URL.includes('ВСТАВЬТЕ')&&FRIENDS_CONFIG.SUPABASE_ANON_KEY.length>20&&!FRIENDS_CONFIG.SUPABASE_ANON_KEY.includes('ВСТАВЬТЕ')}
