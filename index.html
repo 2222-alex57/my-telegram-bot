@@ -570,7 +570,7 @@ input::placeholder{color:var(--muted)}
 .draw-word-choices{display:grid;grid-template-columns:1fr;gap:var(--space-3);margin:var(--space-4) 0}
 .draw-word-choice{width:100%;padding:var(--space-4);font-size:var(--text-base);font-weight:700}
 .draw-canvas-wrap{width:100%;background:var(--surface-raised);border:1px solid var(--line-strong);border-radius:var(--radius-md);overflow:hidden;touch-action:none}
-#drawCanvas{display:block;width:100%;height:auto;aspect-ratio:5/3;touch-action:none;cursor:crosshair}
+#drawCanvas{display:block;width:100%;height:auto;aspect-ratio:5/3;touch-action:none;cursor:crosshair;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .draw-toolbar{display:flex;align-items:center;gap:var(--space-2);flex-wrap:wrap;margin:var(--space-3) 0}
 .draw-color{width:32px;height:32px;min-width:32px;min-height:32px;padding:0;border-radius:var(--radius-pill)}
 .draw-color.selected{outline:2px solid var(--focus);outline-offset:2px}
@@ -2002,10 +2002,10 @@ async function openDrawRoom(roomId){
     if(data.room.status==='pending'){
       const isArtist=Number(data.room.artist_id)===Number(friendsMe?.telegram_id||tg?.initDataUnsafe?.user?.id||0);
       document.getElementById('gameContent').innerHTML=`<div class="draw-result"><div class="big" aria-hidden="true">⏳</div><h3>Ждём второго игрока</h3><p>${isArtist?'Отправь приглашение в чат. Когда друг откроет ссылку, раунд начнётся автоматически.':'Ожидаем подключения второго игрока.'}</p>${isArtist?`<button class="draw-action" onclick="drawShare('${roomId}')">Поделиться ссылкой ещё раз</button>`:''}<button class="secondary" onclick="openDrawLobby()">Назад к вызовам</button></div>`;
-      drawRoomTimer=setInterval(pollDrawRoom,1600);return;
+      drawRoomTimer=setInterval(pollDrawRoom,2000);return;
     }
     renderDrawRoom(data);
-    if(data.room.status==='active')drawRoomTimer=setInterval(pollDrawRoom,900);
+    if(data.room.status==='active')drawRoomTimer=setInterval(pollDrawRoom,1400);
   }catch(e){drawCurrentRoomId=null;document.getElementById('gameContent').innerHTML=`<p>${drawEscape(e.message||'Не удалось открыть раунд.')}</p><button onclick="openDrawLobby()">Назад</button>`;}
 }
 
@@ -2048,7 +2048,7 @@ function renderDrawRoom(data){
   document.getElementById('gameContent').innerHTML=`
     <div class="draw-room-top"><div class="draw-role">${isArtist?'Ты рисуешь':'Ты угадываешь'}</div><div class="draw-timer" id="drawTimer">01:00</div></div>
     ${wordBlock}
-    <div class="draw-canvas-wrap ${isArtist?'':'draw-readonly'}"><canvas id="drawCanvas" width="900" height="540" aria-label="Холст для рисунка"></canvas></div>
+    <div class="draw-canvas-wrap ${isArtist?'':'draw-readonly'}"><canvas id="drawCanvas" width="800" height="480" aria-label="Холст для рисунка"></canvas></div>
     ${toolbar}
     <div class="draw-chat" id="drawChat"><div class="draw-chat-line">${isArtist?'Здесь будут появляться догадки друга.':'Пиши варианты в чат. У тебя 60 секунд!'}</div></div>
     ${guessForm}
@@ -2078,30 +2078,46 @@ function drawSetupCanvas(isArtist){
   if(!isArtist)return;
   drawCanvas.addEventListener('pointerdown',e=>{
     if(!drawCurrentState||drawCurrentState.status!=='active')return;
+    if(e.cancelable)e.preventDefault();
     const p=drawCanvasPoint(e);if(!p)return;
     if(drawLocalStrokes.length>=80){drawStatus('На одном раунде можно сделать не больше 80 штрихов.',true);return;}
     drawPointerDown=true;
     drawPointLimitShown=false;
     try{drawCanvas.setPointerCapture(e.pointerId);}catch(_){/* Pointer capture may be unavailable in older Telegram WebViews. */}
-    drawLocalStrokes.push({color:String(drawIsEraser?'#ffffff':drawBrushColor).toLowerCase(),width:drawBrushWidth,points:[p]});
-    drawRenderCanvas(drawLocalStrokes);scheduleDrawCanvasSave(true);
+    const stroke={color:String(drawIsEraser?'#ffffff':drawBrushColor).toLowerCase(),width:drawBrushWidth,points:[p]};
+    drawLocalStrokes.push(stroke);
+    // Draw only the new dot. Repainting every previous stroke on each touch
+    // made long drawings progressively slower on mobile devices.
+    drawDrawSegment(stroke,p,p);
+    scheduleDrawCanvasSave(false);
   });
   drawCanvas.addEventListener('pointermove',e=>{
     if(!drawPointerDown)return;
+    if(e.cancelable)e.preventDefault();
     const events=typeof e.getCoalescedEvents==='function'?e.getCoalescedEvents():[e];
-    let changed=false;
+    const stroke=drawLocalStrokes[drawLocalStrokes.length-1];
+    if(!stroke)return;
+    const accepted=[];
     for(const pointEvent of events){
       const p=drawCanvasPoint(pointEvent);
-      const stroke=drawLocalStrokes[drawLocalStrokes.length-1];
-      const previous=stroke?.points?.[stroke.points.length-1];
-      if(p&&previous&&drawAppendCanvasPoint(p)){
-        drawDrawSegment(stroke,previous,p);
-        changed=true;
-      }
+      if(p&&drawAppendCanvasPoint(p))accepted.push(p);
     }
-    if(changed)scheduleDrawCanvasSave(false);
+    if(accepted.length){
+      drawDrawSegments(stroke,accepted);
+      scheduleDrawCanvasSave(false);
+    }
   });
-  const end=()=>{if(!drawPointerDown)return;drawPointerDown=false;const stroke=drawLocalStrokes[drawLocalStrokes.length-1];if(stroke&&stroke.points.length===1)stroke.points.push([Math.min(1,stroke.points[0][0]+0.001),stroke.points[0][1]]);drawRenderCanvas(drawLocalStrokes);scheduleDrawCanvasSave(true);};
+  const end=()=>{
+    if(!drawPointerDown)return;
+    drawPointerDown=false;
+    const stroke=drawLocalStrokes[drawLocalStrokes.length-1];
+    if(stroke&&stroke.points.length===1){
+      const p=stroke.points[0];
+      drawDrawSegment(stroke,p,[Math.min(1,p[0]+0.001),p[1]]);
+    }
+    // Persist immediately after lifting the finger/mouse, not on every move.
+    scheduleDrawCanvasSave(true);
+  };
   drawCanvas.addEventListener('pointerup',end);
   drawCanvas.addEventListener('pointercancel',end);
   drawCanvas.addEventListener('lostpointercapture',end);
@@ -2110,11 +2126,11 @@ function drawAppendCanvasPoint(point){
   const stroke=drawLocalStrokes[drawLocalStrokes.length-1];
   if(!stroke)return false;
   const previous=stroke.points[stroke.points.length-1];
-  if(previous&&Math.hypot(point[0]-previous[0],point[1]-previous[1])<0.00035)return false;
+  if(previous&&Math.hypot(point[0]-previous[0],point[1]-previous[1])<0.0014)return false;
   // Keep the entire gesture inside ONE stroke. The server accepts up to
   // 15,000 points per stroke, so ordinary long gestures are never split.
-  if(stroke.points.length>=15000){
-    if(!drawPointLimitShown){drawPointLimitShown=true;drawStatus('Достигнута очень большая длина одного штриха. Отпусти кисть и начни следующий.',true);}
+  if(stroke.points.length>=6000){
+    if(!drawPointLimitShown){drawPointLimitShown=true;drawStatus('Штрих получился слишком длинным. Отпусти кисть и начни следующий.',true);}
     return false;
   }
   stroke.points.push(point);
@@ -2124,6 +2140,21 @@ function drawCanvasPoint(e){
   const rect=drawCanvas.getBoundingClientRect();
   if(!rect.width||!rect.height)return null;
   return [Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width)),Math.max(0,Math.min(1,(e.clientY-rect.top)/rect.height))];
+}
+function drawDrawSegments(stroke,points){
+  if(!drawCtx||!drawCanvas||!stroke||!points?.length)return;
+  const w=drawCanvas.width,h=drawCanvas.height;
+  const savedColor=typeof stroke.color==='string'&&/^#[0-9a-f]{6}$/i.test(stroke.color)?stroke.color:'#20152f';
+  const all=stroke.points;
+  if(!all||all.length<2)return;
+  const start=Math.max(0,all.length-points.length-1);
+  drawCtx.beginPath();
+  drawCtx.strokeStyle=savedColor;
+  drawCtx.lineWidth=Math.max(2,(Number(stroke.width)||0.006)*w);
+  drawCtx.lineCap='round';drawCtx.lineJoin='round';
+  drawCtx.moveTo(all[start][0]*w,all[start][1]*h);
+  for(let i=start+1;i<all.length;i++)drawCtx.lineTo(all[i][0]*w,all[i][1]*h);
+  drawCtx.stroke();
 }
 function drawDrawSegment(stroke,from,to){
   if(!drawCtx||!drawCanvas||!stroke||!from||!to)return;
@@ -2172,7 +2203,7 @@ function setDrawEraser(){
 function scheduleDrawCanvasSave(immediate=false){
   if(!drawCurrentRoomId)return;
   if(drawSaveTimer){clearTimeout(drawSaveTimer);drawSaveTimer=null;}
-  const wait=immediate?0:Math.max(0,450-(Date.now()-drawLastSaveAt));
+  const wait=immediate?0:Math.max(0,1000-(Date.now()-drawLastSaveAt));
   drawSaveTimer=setTimeout(()=>{drawSaveTimer=null;saveDrawCanvas();},wait);
 }
 async function saveDrawCanvas(){
@@ -2260,16 +2291,19 @@ async function pollDrawRoom(){
     drawSyncClock(data.room.deadline_at,data.serverNow);
     if(!document.getElementById('drawCanvas')){renderDrawRoom(data);return;}
     const serverStrokes=Array.isArray(data.room.strokes)?data.room.strokes:[];
-    const key=JSON.stringify(serverStrokes);
-    if(drawCurrentRole==='guesser'&&key!==drawCanvasKey){
-      drawLocalStrokes=serverStrokes.map(stroke=>({...stroke,color:typeof stroke.color==='string'?stroke.color:'#20152f'}));
-      drawCanvasKey=key;
+    if(drawCurrentRole==='guesser'){
+      // Only the guesser's screen needs to compare remote drawing snapshots.
+      const key=JSON.stringify(serverStrokes);
+      if(key!==drawCanvasKey){
+        drawLocalStrokes=serverStrokes.map(stroke=>({...stroke,color:typeof stroke.color==='string'?stroke.color:'#20152f'}));
+        drawCanvasKey=key;
+        drawRenderCanvas(drawLocalStrokes);
+      }
+    }else if(!drawPointerDown&&!drawSaveInFlight&&!drawSavePendingSnapshot&&!drawSaveTimer&&!drawCanvasKey&&serverStrokes.length){
+      // Restore once after reconnect; do not stringify the full drawing every poll.
+      drawLocalStrokes=serverStrokes;
+      drawCanvasKey='restored';
       drawRenderCanvas(drawLocalStrokes);
-    }
-    if(drawCurrentRole==='artist'&&!drawPointerDown&&!drawSaveInFlight&&!drawSavePendingSnapshot&&!drawSaveTimer&&key!==drawCanvasKey){
-      // On first response or after a reconnect, restore the last server-saved drawing.
-      if(!drawCanvasKey){drawLocalStrokes=serverStrokes;drawRenderCanvas(drawLocalStrokes);}
-      drawCanvasKey=key;
     }
     const messages=data.messages||[];
     const messagesKey=JSON.stringify(messages);
