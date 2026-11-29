@@ -768,6 +768,50 @@ button{background:linear-gradient(145deg,var(--accent-deep),var(--accent));color
   .lb-periods{grid-template-columns:repeat(2,1fr)}
 }
 
+
+/* Mobile scrolling: keep the app document scrollable and allow touch panning. */
+html{
+  height:auto;
+  min-height:100%;
+  overflow-x:hidden;
+  overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+  touch-action:pan-y;
+}
+body{
+  height:auto;
+  min-height:100vh;
+  min-height:100dvh;
+  overflow-x:hidden;
+  overflow-y:visible;
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior-y:auto;
+  touch-action:pan-y;
+}
+.page.active{min-height:0;}
+.modal{overscroll-behavior:contain;}
+.modal-box{
+  max-height:calc(100vh - 32px);
+  max-height:calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-x:hidden;
+  overflow-y:auto;
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior-y:contain;
+  touch-action:pan-y;
+}
+.quest-screen{
+  -webkit-overflow-scrolling:touch;
+  overscroll-behavior-y:contain;
+  touch-action:pan-y;
+}
+@media(max-width:700px){
+  body{padding-bottom:calc(96px + env(safe-area-inset-bottom));}
+  .modal{align-items:flex-start;overflow-y:auto;padding:calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom));}
+  .modal-box{flex:0 0 auto;width:100%;margin:auto 0;}
+  .modal.draw-modal{overflow:hidden;}
+  .modal.draw-modal .modal-box{max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));}
+  .tabs{padding-bottom:calc(var(--space-2) + env(safe-area-inset-bottom));}
+}
 </style>
 </head>
 <body>
