@@ -552,6 +552,15 @@ input::placeholder{color:var(--muted)}
 .draw-row-meta small{color:var(--muted)}
 .draw-row-actions{display:flex;gap:var(--space-2);flex-wrap:wrap}
 .draw-row-actions button{min-height:36px;padding:var(--space-2);font-size:var(--text-xs)}
+.draw-players{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius-lg);background:var(--surface-raised)}
+.draw-player{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.draw-player:last-child{justify-content:flex-end;text-align:right}
+.draw-player-info{min-width:0}
+.draw-player-info strong{display:block;max-width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-sm)}
+.draw-player-info small{display:block;color:var(--muted);font-size:var(--text-xs)}
+.draw-player .avatar-portrait.small{width:38px;height:38px;flex:0 0 38px}
+.draw-player-separator{font-size:var(--text-xs);font-weight:800;color:var(--muted);flex:0 0 auto}
+.draw-list-row .avatar-portrait.small{width:44px;height:44px;flex:0 0 44px}
 .draw-room-top{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);margin-bottom:var(--space-3)}
 .draw-role{font-weight:800;font-size:var(--text-sm);color:var(--brand)}
 .draw-timer{
@@ -1929,10 +1938,10 @@ async function refreshDrawLobby(){
       // Обновляем только реально изменившийся список — без лишней перерисовки и скачков прокрутки.
       if(el&&el.dataset.renderedHtml!==html){el.innerHTML=html;el.dataset.renderedHtml=html;}
     };
-    updateList(incomingEl,incoming.length?incoming.map(r=>`<div class="draw-list-row"><div class="friend-avatar" aria-hidden="true"></div><div class="draw-row-meta"><strong>${drawEscape(r.other?.nickname||'Друг')}</strong><small>Зовёт угадать рисунок</small></div><div class="draw-row-actions"><button onclick="acceptDrawChallenge('${r.id}')">Принять</button><button class="secondary" onclick="rejectDrawChallenge('${r.id}')">Отклонить</button></div></div>`).join(''):'<p>Пока нет входящих вызовов.</p>');
-    updateList(outgoingEl,outgoing.length?outgoing.map(r=>`<div class="draw-list-row"><div class="friend-avatar" aria-hidden="true"></div><div class="draw-row-meta"><strong>${drawEscape(r.other?.nickname||'Друг')}</strong><small>Ожидаем принятия вызова</small></div></div>`).join(''):'<p>Ты пока никого не вызвал.</p>');
-    updateList(activeEl,active.length?active.map(r=>`<div class="draw-list-row"><div class="friend-avatar" aria-hidden="true"></div><div class="draw-row-meta"><strong>${drawEscape(r.other?.nickname||'Друг')}</strong><small>${r.role==='artist'?'Ты рисуешь':'Ты угадываешь'}</small></div><div class="draw-row-actions"><button onclick="openDrawRoom('${r.id}')">Открыть</button></div></div>`).join(''):'<p>Нет активных раундов.</p>');
-    updateList(finishedEl,finished.length?finished.map(r=>`<div class="draw-list-row"><div class="friend-avatar" aria-hidden="true"></div><div class="draw-row-meta"><strong>${drawEscape(r.other?.nickname||'Друг')}</strong><small>${r.status==='guessed'?'Слово угадано':'Время вышло'}</small></div><div class="draw-row-actions"><button onclick="openDrawRoom('${r.id}')">Результат</button></div></div>`).join(''):'<p>Завершённых раундов пока нет.</p>');
+    updateList(incomingEl,incoming.length?incoming.map(r=>`<div class="draw-list-row">${avatarMarkup(r.other?.avatar,'small')}<div class="draw-row-meta"><strong>${drawEscape(r.other?.nickname||'Друг')}</strong><small>Зовёт угадать рисунок</small></div><div class="draw-row-actions"><button onclick="acceptDrawChallenge('${r.id}')">Принять</button><button class="secondary" onclick="rejectDrawChallenge('${r.id}')">Отклонить</button></div></div>`).join(''):'<p>Пока нет входящих вызовов.</p>');
+    updateList(outgoingEl,outgoing.length?outgoing.map(r=>`<div class="draw-list-row">${avatarMarkup(r.other?.avatar,'small')}<div class="draw-row-meta"><strong>${drawEscape(r.other?.nickname||'Друг')}</strong><small>Ожидаем принятия вызова</small></div></div>`).join(''):'<p>Ты пока никого не вызвал.</p>');
+    updateList(activeEl,active.length?active.map(r=>`<div class="draw-list-row">${avatarMarkup(r.other?.avatar,'small')}<div class="draw-row-meta"><strong>${drawEscape(r.other?.nickname||'Друг')}</strong><small>${r.role==='artist'?'Ты рисуешь':'Ты угадываешь'}</small></div><div class="draw-row-actions"><button onclick="openDrawRoom('${r.id}')">Открыть</button></div></div>`).join(''):'<p>Нет активных раундов.</p>');
+    updateList(finishedEl,finished.length?finished.map(r=>`<div class="draw-list-row">${avatarMarkup(r.other?.avatar,'small')}<div class="draw-row-meta"><strong>${drawEscape(r.other?.nickname||'Друг')}</strong><small>${r.status==='guessed'?'Слово угадано':'Время вышло'}</small></div><div class="draw-row-actions"><button onclick="openDrawRoom('${r.id}')">Результат</button></div></div>`).join(''):'<p>Завершённых раундов пока нет.</p>');
     if(active.length)await openDrawRoom(active[0].id);
   }catch(e){drawStatus(e.message||'Не удалось загрузить вызовы.',true);}
   finally{drawLobbyBusy=false;}
@@ -2045,7 +2054,12 @@ function renderDrawRoom(data){
     <button type="button" class="secondary draw-tool-btn" onclick="clearDrawCanvas()">Очистить всё</button>
   </div>`:'';
   const guessForm=!isArtist?`<form class="draw-chat-form" id="drawGuessForm" onsubmit="event.preventDefault();sendDrawGuess();"><input id="drawGuessInput" maxlength="80" autocomplete="off" placeholder="Напиши свою догадку…"><button type="submit">Отправить</button></form>`:'';
+  const artistPlayer=room.artist||{};
+  const guesserPlayer=room.guesser||{};
+  const drawPlayerCard=(player,label)=>`<div class="draw-player">${avatarMarkup(player.avatar,'small')}<div class="draw-player-info"><strong>${drawEscape(player.nickname||label)}</strong><small>${label}</small></div></div>`;
+  const playersStrip=`<div class="draw-players">${drawPlayerCard(artistPlayer,'Рисует')}<span class="draw-player-separator">VS</span>${drawPlayerCard(guesserPlayer,'Угадывает')}</div>`;
   document.getElementById('gameContent').innerHTML=`
+    ${playersStrip}
     <div class="draw-room-top"><div class="draw-role">${isArtist?'Ты рисуешь':'Ты угадываешь'}</div><div class="draw-timer" id="drawTimer">01:00</div></div>
     ${wordBlock}
     <div class="draw-canvas-wrap ${isArtist?'':'draw-readonly'}"><canvas id="drawCanvas" width="800" height="480" aria-label="Холст для рисунка"></canvas></div>
